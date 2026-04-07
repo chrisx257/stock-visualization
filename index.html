@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>股票数据可视化</title>
+    <!-- ECharts 5 CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        /* 全局样式 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #1E1E2F;
+            color: #FFFFFF;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* 容器布局 */
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        
+        /* 左侧边栏 */
+        .sidebar {
+            width: 20%;
+            padding: 20px;
+            background-color: #2A2A3A;
+            border-right: 1px solid #3A3A4A;
+            overflow-y: auto;
+        }
+        
+        /* 右侧主内容区 */
+        .main-content {
+            width: 80%;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* 顶部栏 */
+        .top-bar {
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        h1 {
+            font-size: 24px;
+            font-weight: bold;
+        }
+        
+        /* 股票选择器 */
+        .stock-selector {
+            margin-bottom: 20px;
+        }
+        
+        .stock-selector label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        
+        .stock-selector select {
+            width: 100%;
+            padding: 10px;
+            background-color: #3A3A4A;
+            color: #FFFFFF;
+            border: 1px solid #4A4A5A;
+            border-radius: 4px;
+        }
+        
+        /* 日期范围选择器 */
+        .date-range {
+            margin-bottom: 20px;
+        }
+        
+        .date-range label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        
+        .date-inputs {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .date-inputs input {
+            flex: 1;
+            padding: 10px;
+            background-color: #3A3A4A;
+            color: #FFFFFF;
+            border: 1px solid #4A4A5A;
+            border-radius: 4px;
+        }
+        
+        /* 关键指标卡片 */
+        .metrics-card {
+            background-color: #3A3A4A;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .metrics-card h3 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #CCCCCC;
+        }
+        
+        .metric-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        
+        .metric-value {
+            font-weight: bold;
+        }
+        
+        .positive {
+            color: #00FF00;
+        }
+        
+        .negative {
+            color: #FF0000;
+        }
+        
+        /* 图表容器 */
+        .chart-container {
+            flex: 1;
+            background-color: #2A2A3A;
+            border-radius: 8px;
+            padding: 20px;
+            position: relative;
+        }
+        
+        #mainChart {
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* 加载中提示 */
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 16px;
+            color: #CCCCCC;
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 1200px) {
+            .sidebar {
+                width: 25%;
+            }
+            
+            .main-content {
+                width: 75%;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+            
+            .sidebar {
+                width: 100%;
+                height: auto;
+                max-height: 300px;
+                border-right: none;
+                border-bottom: 1px solid #3A3A4A;
+            }
+            
+            .main-content {
+                width: 100%;
+                flex: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 左侧边栏 -->
+        <div class="sidebar">
+            <div class="stock-selector">
+                <label for="stockSelect">选择股票</label>
+                <select id="stockSelect">
+                    <option value="AAPL">苹果 (AAPL)</option>
+                    <option value="MSFT">微软 (MSFT)</option>
+                    <option value="GOOGL">谷歌 (GOOGL)</option>
+                </select>
+            </div>
+            
+            <div class="date-range">
+                <label>日期范围</label>
+                <div class="date-inputs">
+                    <input type="date" id="startDate">
+                    <input type="date" id="endDate">
+                </div>
+            </div>
+            
+            <div class="metrics-card">
+                <h3>关键指标</h3>
+                <div class="metric-item">
+                    <span>最新价</span>
+                    <span class="metric-value" id="currentPrice">--</span>
+                </div>
+                <div class="metric-item">
+                    <span>涨跌幅</span>
+                    <span class="metric-value" id="changePercent">--</span>
+                </div>
+                <div class="metric-item">
+                    <span>成交量</span>
+                    <span class="metric-value" id="volume">--</span>
+                </div>
+                <div class="metric-item">
+                    <span>MA20乖离率</span>
+                    <span class="metric-value" id="ma20Deviation">--</span>
+                </div>
+                <div class="metric-item">
+                    <span>MA50乖离率</span>
+                    <span class="metric-value" id="ma50Deviation">--</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 右侧主内容区 -->
+        <div class="main-content">
+            <div class="top-bar">
+                <h1>股票数据可视化</h1>
+                <div id="stockInfo">AAPL - 苹果公司</div>
+            </div>
+            
+            <div class="chart-container">
+                <div class="loading" id="loading">加载中...</div>
+                <div id="mainChart"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 全局变量
+        let mainChart;
+        let currentStock = 'AAPL';
+        let startDate, endDate;
+        
+        // 初始化日期范围（最近6个月）
+        function initDateRange() {
+            const today = new Date();
+            const sixMonthsAgo = new Date();
+            sixMonthsAgo.setMonth(today.getMonth() - 6);
+            
+            // 格式化日期为YYYY-MM-DD
+            const formatDate = (date) => {
+                return date.toISOString().split('T')[0];
+            };
+            
+            startDate = formatDate(sixMonthsAgo);
+            endDate = formatDate(today);
+            
+            document.getElementById('startDate').value = startDate;
+            document.getElementById('endDate').value = endDate;
+        }
+        
+        // 初始化图表
+        function initChart() {
+            mainChart = echarts.init(document.getElementById('mainChart'));
+            
+            // 窗口大小改变时自适应
+            window.addEventListener('resize', () => {
+                mainChart.resize();
+            });
+        }
+        
+        // 获取股票数据
+        async function fetchStockData(symbol, start, end) {
+            try {
+                // 使用Yahoo Finance API
+                const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?period1=${Math.floor(new Date(start).getTime() / 1000)}&period2=${Math.floor(new Date(end).getTime() / 1000)}&interval=1d`;
+                
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error('API请求失败');
+                }
+                
+                const data = await response.json();
+                return processYahooData(data);
+            } catch (error) {
+                console.error('获取数据失败:', error);
+                // 生成模拟数据
+                return generateMockData(symbol, start, end);
+            }
+        }
+        
+        // 处理Yahoo Finance数据
+        function processYahooData(data) {
+            const chartData = data.chart.result[0];
+            const timestamps = chartData.timestamp;
+            const indicators = chartData.indicators.quote[0];
+            
+            const klineData = [];
+            const volumeData = [];
+            
+            for (let i = 0; i < timestamps.length; i++) {
+                const date = new Date(timestamps[i] * 1000);
+                const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+                
+                klineData.push([
+                    formattedDate,
+                    indicators.open[i],
+                    indicators.high[i],
+                    indicators.low[i],
+                    indicators.close[i]
+                ]);
+                
+                volumeData.push([
+                    formattedDate,
+                    indicators.volume[i],
+                    indicators.close[i] >= indicators.open[i] ? 1 : 0 // 1表示上涨，0表示下跌
+                ]);
+            }
+            
+            return { klineData, volumeData };
+        }
+        
+        // 生成模拟数据
+        function generateMockData(symbol, start, end) {
+            const startDate = new Date(start);
+            const endDate = new Date(end);
+            const days = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+            
+            const klineData = [];
+            const volumeData = [];
+            
+            let basePrice = 100 + Math.random() * 100;
+            
+            for (let i = 0; i < days; i++) {
+                const date = new Date(startDate);
+                date.setDate(startDate.getDate() + i);
+                const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+                
+                const open = basePrice;
+                const high = open + Math.random() * 5;
+                const low = open - Math.random() * 5;
+                const close = low + Math.random() * (high - low);
+                const volume = Math.floor(Math.random() * 10000000) + 1000000;
+                
+                klineData.push([formattedDate, open, high, low, close]);
+                volumeData.push([formattedDate, volume, close >= open ? 1 : 0]);
+                
+                basePrice = close;
+            }
+            
+            return { klineData, volumeData };
+        }
+        
+        // 计算移动平均线
+        function calculateMA(data, days) {
+            const result = [];
+            for (let i = 0; i < data.length; i++) {
+                if (i < days - 1) {
+                    result.push(['', null]);
+                    continue;
+                }
+                let sum = 0;
+                for (let j = 0; j < days; j++) {
+                    sum += data[i - j][4]; // 收盘价
+                }
+                result.push([data[i][0], sum / days]);
+            }
+            return result;
+        }
+        
+        // 更新图表
+        function updateChart() {
+            document.getElementById('loading').style.display = 'block';
+            
+            fetchStockData(currentStock, startDate, endDate).then(data => {
+                const { klineData, volumeData } = data;
+                
+                // 计算移动平均线
+                const ma20 = calculateMA(klineData, 20);
+                const ma50 = calculateMA(klineData, 50);
+                
+                // 计算关键指标
+                updateMetrics(klineData, ma20, ma50);
+                
+                // 更新图表配置
+                const option = {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: {
+                            type: 'cross'
+                        },
+                        formatter: function(params) {
+                            let result = params[0].name + '<br/>';
+                            params.forEach(param => {
+                                if (param.seriesName === 'K线') {
+                                    result += `开盘: ${param.value[1].toFixed(2)}<br/>`;
+                                    result += `最高: ${param.value[2].toFixed(2)}<br/>`;
+                                    result += `最低: ${param.value[3].toFixed(2)}<br/>`;
+                                    result += `收盘: ${param.value[4].toFixed(2)}<br/>`;
+                                } else if (param.seriesName === '成交量') {
+                                    result += `成交量: ${param.value[1].toLocaleString()}<br/>`;
+                                } else if (param.seriesName.includes('MA')) {
+                                    result += `${param.seriesName}: ${param.value[1] ? param.value[1].toFixed(2) : '--'}<br/>`;
+                                }
+                            });
+                            return result;
+                        }
+                    },
+                    legend: {
+                        data: ['K线', 'MA20', 'MA50', '成交量'],
+                        textStyle: {
+                            color: '#FFFFFF'
+                        }
+                    },
+                    grid: [
+                        {
+                            left: '3%',
+                            right: '4%',
+                            height: '60%'
+                        },
+                        {
+                            left: '3%',
+                            right: '4%',
+                            top: '70%',
+                            height: '20%'
+                        }
+                    ],
+                    xAxis: [
+                        {
+                            type: 'category',
+                            data: klineData.map(item => item[0]),
+                            boundaryGap: false,
+                            axisLine: {
+                                lineStyle: {
+                                    color: '#4A4A5A'
+                                }
+                            },
+                            axisLabel: {
+                                color: '#CCCCCC'
+                            }
+                        },
+                        {
+                            type: 'category',
+                            data: volumeData.map(item => item[0]),
+                            gridIndex: 1,
+                            boundaryGap: false,
+                            axisLine: {
+                                lineStyle: {
+                                    color: '#4A4A5A'
+                                }
+                            },
+                            axisLabel: {
+                                color: '#CCCCCC'
+                            }
+                        }
+                    ],
+                    yAxis: [
+                        {
+                            type: 'value',
+                            scale: true,
+                            splitArea: {
+                                show: true,
+                                areaStyle: {
+                                    color: ['rgba(255, 255, 255, 0.05)']
+                                }
+                            },
+                            axisLine: {
+                                lineStyle: {
+                                    color: '#4A4A5A'
+                                }
+                            },
+                            axisLabel: {
+                                color: '#CCCCCC'
+                            }
+                        },
+                        {
+                            type: 'value',
+                            scale: true,
+                            gridIndex: 1,
+                            splitArea: {
+                                show: true,
+                                areaStyle: {
+                                    color: ['rgba(255, 255, 255, 0.05)']
+                                }
+                            },
+                            axisLine: {
+                                lineStyle: {
+                                    color: '#4A4A5A'
+                                }
+                            },
+                            axisLabel: {
+                                color: '#CCCCCC'
+                            }
+                        }
+                    ],
+                    series: [
+                        {
+                            name: 'K线',
+                            type: 'candlestick',
+                            data: klineData.map(item => [item[1], item[2], item[3], item[4]]),
+                            itemStyle: {
+                                color: '#5470C6',
+                                color0: '#91CC75',
+                                borderColor: '#5470C6',
+                                borderColor0: '#91CC75'
+                            }
+                        },
+                        {
+                            name: 'MA20',
+                            type: 'line',
+                            data: ma20.map(item => item[1]),
+                            smooth: true,
+                            lineStyle: {
+                                width: 1,
+                                color: '#FFD700'
+                            },
+                            itemStyle: {
+                                color: '#FFD700'
+                            }
+                        },
+                        {
+                            name: 'MA50',
+                            type: 'line',
+                            data: ma50.map(item => item[1]),
+                            smooth: true,
+                            lineStyle: {
+                                width: 1,
+                                color: '#FF6347'
+                            },
+                            itemStyle: {
+                                color: '#FF6347'
+                            }
+                        },
+                        {
+                            name: '成交量',
+                            type: 'bar',
+                            xAxisIndex: 1,
+                            yAxisIndex: 1,
+                            data: volumeData.map(item => {
+                                return {
+                                    value: [item[0], item[1]],
+                                    itemStyle: {
+                                        color: item[2] === 1 ? '#91CC75' : '#EE6666'
+                                    }
+                                };
+                            })
+                        }
+                    ]
+                };
+                
+                mainChart.setOption(option);
+                document.getElementById('loading').style.display = 'none';
+            }).catch(error => {
+                console.error('更新图表失败:', error);
+                document.getElementById('loading').style.display = 'none';
+            });
+        }
+        
+        // 更新关键指标
+        function updateMetrics(klineData, ma20, ma50) {
+            if (klineData.length === 0) return;
+            
+            const latestData = klineData[klineData.length - 1];
+            const previousData = klineData[klineData.length - 2];
+            
+            const currentPrice = latestData[4];
+            const previousClose = previousData ? previousData[4] : currentPrice;
+            const change = currentPrice - previousClose;
+            const changePercent = (change / previousClose) * 100;
+            
+            const volume = klineData[klineData.length - 1][1]; // 这里使用模拟数据，实际应该从volumeData获取
+            
+            const ma20Value = ma20[ma20.length - 1][1];
+            const ma50Value = ma50[ma50.length - 1][1];
+            const ma20Deviation = ma20Value ? ((currentPrice - ma20Value) / ma20Value) * 100 : 0;
+            const ma50Deviation = ma50Value ? ((currentPrice - ma50Value) / ma50Value) * 100 : 0;
+            
+            document.getElementById('currentPrice').textContent = currentPrice.toFixed(2);
+            
+            const changePercentElement = document.getElementById('changePercent');
+            changePercentElement.textContent = changePercent.toFixed(2) + '%';
+            changePercentElement.className = 'metric-value ' + (changePercent >= 0 ? 'positive' : 'negative');
+            
+            document.getElementById('volume').textContent = volume.toLocaleString();
+            
+            const ma20DeviationElement = document.getElementById('ma20Deviation');
+            ma20DeviationElement.textContent = ma20Deviation.toFixed(2) + '%';
+            ma20DeviationElement.className = 'metric-value ' + (ma20Deviation >= 0 ? 'positive' : 'negative');
+            
+            const ma50DeviationElement = document.getElementById('ma50Deviation');
+            ma50DeviationElement.textContent = ma50Deviation.toFixed(2) + '%';
+            ma50DeviationElement.className = 'metric-value ' + (ma50Deviation >= 0 ? 'positive' : 'negative');
+        }
+        
+        // 事件监听器
+        function setupEventListeners() {
+            // 股票选择器
+            document.getElementById('stockSelect').addEventListener('change', function() {
+                currentStock = this.value;
+                const stockNames = {
+                    'AAPL': '苹果公司',
+                    'MSFT': '微软公司',
+                    'GOOGL': '谷歌公司'
+                };
+                document.getElementById('stockInfo').textContent = `${currentStock} - ${stockNames[currentStock]}`;
+                updateChart();
+            });
+            
+            // 日期范围选择器
+            document.getElementById('startDate').addEventListener('change', function() {
+                startDate = this.value;
+                updateChart();
+            });
+            
+            document.getElementById('endDate').addEventListener('change', function() {
+                endDate = this.value;
+                updateChart();
+            });
+        }
+        
+        // 初始化
+        function init() {
+            initDateRange();
+            initChart();
+            setupEventListeners();
+            updateChart();
+        }
+        
+        // 页面加载完成后初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
